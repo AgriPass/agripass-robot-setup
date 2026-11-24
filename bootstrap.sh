@@ -1362,6 +1362,10 @@ run_phase() {  # run_phase SYSTEM|RUNTIME FROM TO: each step checked, run only i
             progress "${b}" "✅ ${title} (already done)"
             continue
         fi
+        if [[ "$1" == RUNTIME ]] && ! app_closed_for_update; then
+            progress "${b}" "⏭️ ${title}: skipped for now (the ${APP_NAME} app is open)"
+            continue
+        fi
         hook=""; declare -F "progress_${id}" >/dev/null && hook="progress_${id}"
         progress_busy "${a}" "${b}" "⚙️ ${title} ..." "${hook}"
         # Subshell outside any condition, so set -e stops the step at its first error.
@@ -1873,15 +1877,39 @@ X-GNOME-Autostart-enabled=true
 EOF
 }
 
-start_app() {
+app_running() {  # the robot's app is open (started from this clone)
     local pid
-    [[ -x "${APP_START}" ]] || { say "${APP_START} is missing - the build did not finish."; return 0; }
     for pid in $(pgrep -f "${APP_PROCESS}" 2>/dev/null); do
-        if [[ "$(readlink "/proc/${pid}/cwd" 2>/dev/null)" == "${APP_PROCESS_DIR}" ]]; then
-            say "The ${APP_NAME} app is already running - not opening a second one."
-            return 0
+        [[ "$(readlink "/proc/${pid}/cwd" 2>/dev/null)" == "${APP_PROCESS_DIR}" ]] && return 0
+    done
+    return 1
+}
+
+APP_KEPT_OPEN=0   # the operator chose to update later rather than close the app
+
+app_closed_for_update() {  # 0 = the robot software steps may run now
+    # They change the code and the UI's Python packages under the running app,
+    # which can crash it later. Closing it is the operator's call: it may be
+    # recording, and closing the UI ends that.
+    (( APP_KEPT_OPEN )) && return 1
+    while app_running; do
+        if ! ui_confirm "The ${APP_NAME} app is open, and updating the robot software would change files it is using.
+
+If the robot is working, press Stop in the app first. Then close the app and choose Yes.
+
+No = update later: the setup finishes without updating the robot software."; then
+            APP_KEPT_OPEN=1
+            return 1
         fi
     done
+}
+
+start_app() {
+    [[ -x "${APP_START}" ]] || { say "${APP_START} is missing - the build did not finish."; return 0; }
+    if app_running; then
+        say "The ${APP_NAME} app is already running - not opening a second one."
+        return 0
+    fi
     if (( GUI )) && command -v gnome-terminal >/dev/null 2>&1; then
         setsid gnome-terminal --title="${APP_NAME}" -- "${APP_START}" >/dev/null 2>&1 < /dev/null &
         say "Opened the ${APP_NAME} app."
