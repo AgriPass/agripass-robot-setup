@@ -1653,6 +1653,28 @@ await_key() {  # usually approved by the time the system setup is done
 
 # --------------------------------------------------------------- clone
 
+UPDATE_ERR=""
+fail_update() { UPDATE_ERR="$1"; echo "$1"; return 1; }
+
+update_to_latest() {  # the robot runs the newest commit of its branch (after a fetch)
+    local c="${CLONE_DIR}" up="origin/${BRANCH}"
+    if [[ "$(git -C "${c}" rev-list --count "${up}..HEAD" 2>/dev/null)" != "0" ]]; then
+        fail_update "The robot's copy of ${BRANCH} has commits of its own, so it cannot be updated to ${up}. Push or remove them, then run the setup again."
+        return
+    fi
+    git -C "${c}" merge --ff-only -q "${up}" 2>/dev/null && return 0
+    # Local changes in the way - e.g. the robot name the setup writes into the
+    # robot's config: put them aside, update, put them back.
+    say "Local changes are in the way - saving them aside to update ..."
+    git -C "${c}" stash push -q -m "agripass-setup $(date -Is)" || { fail_update "Could not save the local changes in ${c}."; return; }
+    git -C "${c}" merge --ff-only -q "${up}" || { fail_update "Could not update ${c} to ${up}."; return; }
+    if ! git -C "${c}" stash pop -q >/dev/null 2>&1; then
+        # They no longer fit: the new version wins; they stay in "git stash list".
+        git -C "${c}" reset -q --hard HEAD
+        say "Some local changes did not fit the new version - kept in 'git stash list' in ${c}."
+    fi
+}
+
 clone_repo() {
     if [[ -d "${CLONE_DIR}/.git" ]]; then
         local url
@@ -1667,8 +1689,7 @@ clone_repo() {
                 || die "Cannot switch ${CLONE_DIR} to branch ${BRANCH} - local changes are in the way:
 $(git -C "${CLONE_DIR}" status --short | head -10)"
         fi
-        git -C "${CLONE_DIR}" pull --ff-only \
-            || say "Could not fast-forward ${BRANCH} (local changes?) - continuing with what is there."
+        update_to_latest || die "${UPDATE_ERR}"
         return
     fi
     [[ ! -e "${CLONE_DIR}" ]] || die "${CLONE_DIR} exists but is not a git repo. Move it away and re-run."
@@ -1816,6 +1837,20 @@ print(apps if name in apps else apps + [name])' "${favs}" "${APP_DESKTOP_FILE}")
     gsettings set org.gnome.shell favorite-apps "${favs}"
 }
 
+check_software_latest() {
+    local c="${CLONE_DIR}" behind
+    [[ "$(git -C "${c}" branch --show-current)" == "${BRANCH}" ]] \
+        || { echo "on branch $(git -C "${c}" branch --show-current), not ${BRANCH}"; return 1; }
+    timeout 30 git -C "${c}" fetch -q origin "${BRANCH}" 2>/dev/null || return 0   # offline: cannot tell
+    behind="$(git -C "${c}" rev-list --count "HEAD..origin/${BRANCH}")"
+    (( behind == 0 )) || { echo "${behind} commit(s) behind origin/${BRANCH} - run the setup again to update"; return 1; }
+}
+
+run_software_latest() {
+    git -C "${CLONE_DIR}" fetch -q --prune origin
+    update_to_latest
+}
+
 APP_AUTOSTART="${HOME}/.config/autostart/robot-app.desktop"
 
 check_app_autostart() {
@@ -1859,6 +1894,7 @@ load_robot_steps() {  # 0 = loaded; 1 = this branch has no steps file
     local f="${CLONE_DIR}/${ROBOT_STEPS_REL}"
     [[ -f "${f}" ]] || return 1
     RUNTIME_STEPS=(); RUNTIME_TITLES=(); RUNTIME_WEIGHTS=()
+    step software_latest "Robot software is the latest ${BRANCH}" 1
     ROBOT_STEPS_API=0
     # shellcheck disable=SC1090
     . "${f}"
