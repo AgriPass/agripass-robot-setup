@@ -2,7 +2,7 @@
 # Support team: add a robot's GitHub key as a read-only deploy key on
 # AgriPass/agripass-robot, so the robot can clone and pull.
 #
-# The robot's bootstrap shows a "GitHub deploy key request" (text, QR code,
+# The robot's bootstrap shows a key request (text, QR code,
 # and <computer>-github-key.txt on its Desktop). Pass that request here:
 #
 #   support/add_robot_deploy_key.sh beta-2-2-github-key.txt
@@ -34,8 +34,15 @@ else
     request="$(cat)"
 fi
 
-key="$(grep -m1 -oE 'ssh-ed25519 [A-Za-z0-9+/=]+' <<< "${request}" || true)"
-[[ -n "${key}" ]] || { echo "No ssh-ed25519 key found in the request." >&2; exit 1; }
+# The key on the line after "GitHub key:" (the request also holds a remote
+# access key, which must never become a deploy key). Requests from before
+# 2026-12 have no labels and one key.
+if grep -q '^GitHub key' <<< "${request}"; then
+    key="$(awk '/^GitHub key/ {f = 1; next} f && /^ssh-ed25519 / {print $1, $2; exit}' <<< "${request}")"
+else
+    key="$(grep -m1 -oE 'ssh-ed25519 [A-Za-z0-9+/=]+' <<< "${request}" || true)"
+fi
+[[ -n "${key}" ]] || { echo "No GitHub key found in the request." >&2; exit 1; }
 
 # Title: "Robot: <name>" from the request, else the key's comment.
 title="$(sed -n -E 's/^Robot:[[:space:]]+(.+)$/\1/p' <<< "${request}" | head -1)"

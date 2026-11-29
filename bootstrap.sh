@@ -925,11 +925,15 @@ install_packages() {
 # --------------------------------------------------------------- ssh key
 
 KEY_FILE=""
+REMOTE_KEY_FILE=""   # sent with the GitHub key; robot_steps.sh sets up what uses it
 
 setup_ssh_key() {
     KEY_FILE="${HOME}/.ssh/github_${ROBOT_HOST}"
+    REMOTE_KEY_FILE="${HOME}/.ssh/remote_access_${ROBOT_HOST}"
     mkdir -p "${HOME}/.ssh"
     chmod 700 "${HOME}/.ssh"
+    # No passphrase: both are used unattended.
+    [[ -f "${REMOTE_KEY_FILE}" ]] || ssh-keygen -q -t ed25519 -N "" -C "${ROBOT_NAME}" -f "${REMOTE_KEY_FILE}"
 
     if [[ -f "${KEY_FILE}" ]]; then
         say "GitHub key already exists at ${KEY_FILE} - keeping it."
@@ -1416,15 +1420,17 @@ write_key_request() {
     [[ -d "${desktop}" ]] || desktop="${HOME}"
     REQUEST_FILE="${desktop}/${ROBOT_HOST}-github-key.txt"
     cat > "${REQUEST_FILE}" <<EOF
-AgriPass robot - GitHub deploy key request
+AgriPass robot - key request
 Robot:    ${ROBOT_NAME}
 Computer: ${ROBOT_HOST}
-Repo:     AgriPass/agripass-robot (read-only)
 Send to:  ${SUPPORT_EMAIL:-the AgriPass support team}
-Add at:   ${DEPLOY_KEYS_URL}
-          (or: support/add_robot_deploy_key.sh from agripass-robot-setup, with this file)
 
-$(cat "${KEY_FILE}.pub")
+$(key_list)
+
+GitHub key: read-only deploy key on AgriPass/agripass-robot, added at
+  ${DEPLOY_KEYS_URL}
+  (or: support/add_robot_deploy_key.sh from agripass-robot-setup, with this file)
+Remote access key: added by the AgriPass support team's own tool.
 EOF
 }
 
@@ -1448,14 +1454,19 @@ urlencode() {  # percent-encode everything but unreserved characters (RFC 3986)
     printf '%s' "${out}"
 }
 
+key_list() {  # the support tools read each key from the line after its label
+    printf 'GitHub key:\n%s\n\nRemote access key:\n%s\n' \
+        "$(cat "${KEY_FILE}.pub")" "$(cat "${REMOTE_KEY_FILE}.pub")"
+}
+
 key_email_body() {
-    printf 'AgriPass robot key\nRobot: %s\nComputer: %s\n\n%s\n' \
-        "${ROBOT_NAME}" "${ROBOT_HOST}" "$(cat "${KEY_FILE}.pub")"
+    printf 'AgriPass robot keys\nRobot: %s\nComputer: %s\n\n%s\n' \
+        "${ROBOT_NAME}" "${ROBOT_HOST}" "$(key_list)"
 }
 
 qr_payload() {
     printf 'mailto:%s?subject=%s&body=%s' "${SUPPORT_EMAIL}" \
-        "$(urlencode "Robot key: ${ROBOT_NAME}")" "$(urlencode "$(key_email_body)")"
+        "$(urlencode "Robot keys: ${ROBOT_NAME}")" "$(urlencode "$(key_email_body)")"
 }
 
 QR_WINDOW="${STATE_DIR}/key_qr_window.py"
@@ -1555,24 +1566,24 @@ show_key_request() {
         else
             step3="In <b>To</b>, enter the <b>AgriPass support</b> address and tap <b>Send</b>"
         fi
-        top="$(header "Send this robot's key to support")${NL2}  1.  Point your <b>phone camera</b> at the QR code below
-  2.  Tap <b>Open in Mail</b> - subject and key are already written
+        top="$(header "Send this robot's keys to support")${NL2}  1.  Point your <b>phone camera</b> at the QR code below
+  2.  Tap <b>Open in Mail</b> - subject and keys are already written
   3.  ${step3}"
         bottom="Then press <b>Sent</b>. If the QR code does not work, press <b>Didn't work</b>
-to see the key as text.
+to see the keys as text.
 
-While support adds the key, this PC installs its drivers and tools
+While support adds the keys, this PC installs its drivers and tools
 (10-20 minutes) - no need to wait for the answer."
         if command -v python3 >/dev/null 2>&1 && write_qr_window; then
             set +e
-            python3 "${QR_WINDOW}" "${qr_png}" "${TITLE}: send the key" "${top}" "${bottom}" 2>>"${LOG_FILE}"
+            python3 "${QR_WINDOW}" "${qr_png}" "${TITLE}: send the keys" "${top}" "${bottom}" 2>>"${LOG_FILE}"
             rc=$?
             set -e
         fi
         if (( rc == 0 )); then return 0; fi           # Sent -> wait for approval
         if (( rc == 3 )); then                         # no GTK window: the old two-window way
             xdg-open "${qr_png}" >/dev/null 2>&1 || true
-            if zenity --question "${Z_ICON[@]}" --title="${TITLE}: send the key" --width=520 \
+            if zenity --question "${Z_ICON[@]}" --title="${TITLE}: send the keys" --width=520 \
                 --ok-label="✅ Sent" --cancel-label="Didn't work" \
                 --text="${top/below/in the image window}${NL2}${bottom}" 2>/dev/null; then
                 return 0
@@ -1781,8 +1792,8 @@ cannot be set up from it. Use a branch that has it, e.g.:
 # (APP_NAME, APP_DESKTOP_FILE, APP_START, APP_ICON, APP_PROCESS, APP_PROCESS_DIR,
 # app_make_entry, robot_app_ready) and the setup does the rest: Desktop icon,
 # dock, start at login, opening it. It shows no windows itself; it may use:
-# CLONE_DIR, BRANCH, ROBOT_NAME, APT_WAIT, MIN_NVIDIA, STEP_STARTED, say, trim,
-# state_get, state_set, need_file, ui_pick_file, note.
+# CLONE_DIR, BRANCH, ROBOT_NAME, ROBOT_HOST, REMOTE_KEY_FILE, APT_WAIT, MIN_NVIDIA,
+# STEP_STARTED, say, trim, state_get, state_set, need_file, ui_pick_file, ui_entry, note.
 
 ROBOT_STEPS_REL="scripts/setup/robot_steps.sh"
 SETUP_API=1

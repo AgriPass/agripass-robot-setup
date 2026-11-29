@@ -22,9 +22,9 @@ Sets up a new robot PC, starting from a fresh **Ubuntu 24.04** installation.
 ## What happens
 
 1. Automatic updates are turned off, so they can't take over the PC or change the driver during setup. Then you're asked for the robot's name.
-2. The robot creates its own GitHub key and shows a **key request**: the robot's name and its key, as text and as a **QR code**. A copy is saved on the Desktop as `<computer-name>-github-key.txt`.
-3. **Send the request to the AgriPass support team.** Scan the QR code in the window with your phone camera and tap **Open in Mail**: the subject and key are already written. Enter the support team's address in **To** and tap **Send**. Or send the Desktop file.
-   Support adds the key to the software repository, read-only.
+2. The robot creates its own keys (GitHub and remote access) and shows a **key request**: the robot's name and its keys, as text and as a **QR code**. A copy is saved on the Desktop as `<computer-name>-github-key.txt`.
+3. **Send the request to the AgriPass support team.** Scan the QR code in the window with your phone camera and tap **Open in Mail**: the subject and keys are already written. Enter the support team's address in **To** and tap **Send**. Or send the Desktop file.
+   Support adds the GitHub key to the software repository (read-only) and the remote access key to AgriPass remote access, and replies with the robot's **remote access number**. The setup asks for that number near the end.
 4. **While support adds the key,** the robot sets up the system: it asks for the **time zone** and an **AnyDesk password**, then installs VS Code, the NVIDIA driver, Docker and AnyDesk, and sets up automatic login and the desktop.
 5. The robot checks every 20 seconds and continues by itself as soon as the key works. It then downloads the AgriPass software into `~/git/agripass-robot`.
 6. It asks you to **reboot**. After the reboot it logs in by itself and continues: it builds the software (the first time takes a while), asks for the **model file** (Cancel = later), and opens the **RHIC app**.
