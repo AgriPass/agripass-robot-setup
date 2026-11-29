@@ -1744,6 +1744,7 @@ main() {
   - set up the desktop (time zone, automatic login, no lock screen)
   - reboot once, then build the robot software and open the RHIC app
 
+Software branch: ${BRANCH}
 A log is kept in ${LOG_FILE}" "Welcome"
     fi
 
@@ -1960,7 +1961,7 @@ reboot_now() {
     if ui_confirm "A reboot is needed: the NVIDIA driver, Docker access,
 automatic login and the computer name take effect after it.
 
-Setup continues by itself after the reboot.
+Setup continues by itself after the reboot, with software branch ${BRANCH}.
 
 Reboot now?"; then
         say "Rebooting ..."
