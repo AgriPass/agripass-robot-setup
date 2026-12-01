@@ -20,7 +20,7 @@
 # THIS REPO IS PUBLIC. Never add IPs, ports, passwords, tokens or keys here.
 #
 # Overrides (environment):
-#   AGRIPASS_BRANCH     branch to clone             (default: BRANCH_DEFAULT below)
+#   AGRIPASS_BRANCH     branch to clone             (default: the newest release, see newest_release)
 #   AGRIPASS_CLONE_DIR  where to clone              (default: ~/git/agripass-robot)
 #   AGRIPASS_NO_GUI=1   terminal prompts only, no dialogs
 #   AGRIPASS_EXPECTED_USER  robot user (default: agripass)
@@ -41,16 +41,21 @@ USER="${USER:-$(id -un)}"   # unset in some su/cron contexts
 EXPECTED_USER="${AGRIPASS_EXPECTED_USER:-agripass}"
 
 REPO_SSH="git@github.com:AgriPass/agripass-robot.git"
-BRANCH_DEFAULT=develop
-BRANCH="${AGRIPASS_BRANCH:-${BRANCH_DEFAULT}}"
+# Empty = the newest release branch that can be set up (newest_release), picked
+# at download time: until support adds the GitHub key the robot cannot see them.
+BRANCH="${AGRIPASS_BRANCH:-}"
+BRANCH_FALLBACK=develop   # until a release has the robot steps
 CLONE_DIR="${AGRIPASS_CLONE_DIR:-${HOME}/git/agripass-robot}"
 STATE_DIR="${HOME}/.local/state/agripass-setup"
 STATE_FILE="${STATE_DIR}/robot.env"
 # No AGRIPASS_BRANCH on a re-run: keep the branch this robot was set up with,
-# instead of silently switching it back to develop.
+# instead of silently moving it to another one.
 if [[ -z "${AGRIPASS_BRANCH:-}" && -f "${STATE_FILE}" ]]; then
     # shellcheck disable=SC1090
-    BRANCH="$(. "${STATE_FILE}"; echo "${BRANCH:-${BRANCH_DEFAULT}}")"
+    BRANCH="$(. "${STATE_FILE}"; echo "${BRANCH:-}")"
+fi
+if [[ -z "${BRANCH}" && -d "${CLONE_DIR}/.git" ]]; then   # downloaded, state lost
+    BRANCH="$(git -C "${CLONE_DIR}" branch --show-current 2>/dev/null || true)"
 fi
 LOG_FILE="${STATE_DIR}/bootstrap.log"
 TITLE="AgriPass Robot Setup"
@@ -1690,14 +1695,31 @@ update_to_latest() {  # the robot runs the newest commit of its branch (after a 
     fi
 }
 
+newest_release() {  # newest v1.2.3-style branch whose robot steps fit this setup
+    local b
+    for b in $(git -C "${CLONE_DIR}" for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/v*' \
+            | grep -E '^v[0-9]+(\.[0-9]+)*$' | sort -rV); do
+        git -C "${CLONE_DIR}" show "origin/${b}:${ROBOT_STEPS_REL}" 2>/dev/null \
+            | grep -qE "^ROBOT_STEPS_API=${SETUP_API}([^0-9]|$)" && { echo "${b}"; return; }
+    done
+}
+
+pick_branch() {  # after a fetch: no branch asked for = the newest release
+    [[ -n "${BRANCH}" ]] && return
+    BRANCH="$(newest_release)"
+    BRANCH="${BRANCH:-${BRANCH_FALLBACK}}"
+    say "Software branch: ${BRANCH}"
+}
+
 clone_repo() {
     if [[ -d "${CLONE_DIR}/.git" ]]; then
         local url
         url="$(git -C "${CLONE_DIR}" remote get-url origin 2>/dev/null || true)"
         [[ "${url}" == *"AgriPass/agripass-robot"* ]] \
             || die "${CLONE_DIR} already exists and is not agripass-robot (origin: ${url:-none})."
-        progress_busy 64 66 "⬇️ Software already downloaded - updating ${BRANCH} ..."
+        progress_busy 64 66 "⬇️ Software already downloaded - updating ${BRANCH:-it} ..."
         git -C "${CLONE_DIR}" fetch --prune origin
+        pick_branch
         if [[ "$(git -C "${CLONE_DIR}" branch --show-current)" != "${BRANCH}" ]]; then
             # Same as at clone time: be on the branch asked for.
             git -C "${CLONE_DIR}" checkout "${BRANCH}" \
@@ -1708,9 +1730,11 @@ $(git -C "${CLONE_DIR}" status --short | head -10)"
         return
     fi
     [[ ! -e "${CLONE_DIR}" ]] || die "${CLONE_DIR} exists but is not a git repo. Move it away and re-run."
-    progress_busy 64 66 "⬇️ Downloading the AgriPass software (${BRANCH}) ..."
+    progress_busy 64 66 "⬇️ Downloading the AgriPass software ..."
     mkdir -p "$(dirname "${CLONE_DIR}")"
-    git clone --branch "${BRANCH}" "${REPO_SSH}" "${CLONE_DIR}"
+    git clone --no-checkout "${REPO_SSH}" "${CLONE_DIR}"
+    pick_branch
+    git -C "${CLONE_DIR}" checkout -q "${BRANCH}" || die "Branch ${BRANCH} is not in the AgriPass software."
 }
 
 # --------------------------------------------------------------- hostname
@@ -1755,7 +1779,7 @@ main() {
   - set up the desktop (time zone, automatic login, no lock screen)
   - reboot once, then build the robot software and open the RHIC app
 
-Software branch: ${BRANCH}
+Software branch: ${BRANCH:-the newest release}
 A log is kept in ${LOG_FILE}" "Welcome"
     fi
 

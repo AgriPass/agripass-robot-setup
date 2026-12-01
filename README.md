@@ -56,14 +56,14 @@ Set these before the command if you need them:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `AGRIPASS_BRANCH` | `develop` (a re-run keeps the robot's branch) | Branch to download |
+| `AGRIPASS_BRANCH` | the newest release, e.g. `v1.4.4` (`develop` until a release can be set up; a re-run keeps the robot's branch) | Branch to download |
 | `AGRIPASS_CLONE_DIR` | `~/git/agripass-robot` | Where to put the software |
 | `AGRIPASS_NO_GUI=1` | off | Ask questions in the terminal instead of in windows |
 
 Example:
 
 ```bash
-AGRIPASS_BRANCH=v1.4.4 bash <(wget -qO- https://raw.githubusercontent.com/AgriPass/agripass-robot-setup/main/bootstrap.sh)
+AGRIPASS_BRANCH=develop bash <(wget -qO- https://raw.githubusercontent.com/AgriPass/agripass-robot-setup/main/bootstrap.sh)
 ```
 
 ---
