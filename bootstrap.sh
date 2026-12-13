@@ -1442,10 +1442,15 @@ EOF
 # The QR code is a mailto: link - a phone camera offers "Open in Mail" with
 # the email to support already written (a plain-text QR only offers a web
 # search on iPhone). The body is what the support script parses.
-# No address in this public repo: the email opens with "To" empty and the
-# operator types the support address. AGRIPASS_SUPPORT_EMAIL=... in front of
-# the command pre-fills it without it ever being committed.
+# No address in this public repo. The QR still needs one: an iPhone reads a
+# mailto: without an address as a contact, not an email. So "To" holds a
+# placeholder that the operator replaces with the support address; .invalid
+# never delivers, so an email sent without replacing it bounces.
+# AGRIPASS_SUPPORT_EMAIL=... in front of the command pre-fills the real
+# address without it ever being committed.
 SUPPORT_EMAIL="${AGRIPASS_SUPPORT_EMAIL:-}"
+SUPPORT_PLACEHOLDER="enter-support-address@agripass.invalid"
+QR_TO="${SUPPORT_EMAIL:-${SUPPORT_PLACEHOLDER}}"
 
 urlencode() {  # percent-encode everything but unreserved characters (RFC 3986)
     local s="$1" out="" c i
@@ -1470,7 +1475,7 @@ key_email_body() {
 }
 
 qr_payload() {
-    printf 'mailto:%s?subject=%s&body=%s' "${SUPPORT_EMAIL}" \
+    printf 'mailto:%s?subject=%s&body=%s' "${QR_TO}" \
         "$(urlencode "Robot keys: ${ROBOT_NAME}")" "$(urlencode "$(key_email_body)")"
 }
 
@@ -1552,7 +1557,7 @@ show_key_request() {
     echo ""
     echo "(also saved to ${REQUEST_FILE})"
     if command -v qrencode >/dev/null 2>&1; then
-        echo "Scan with your phone camera -> Open in Mail -> To: ${SUPPORT_EMAIL:-the support team} -> Send:"
+        echo "Scan with your phone camera -> Open in Mail -> To: ${SUPPORT_EMAIL:-replace ${SUPPORT_PLACEHOLDER} with the support address} -> Send:"
         qr_payload | qrencode -t ANSIUTF8
         qr_png="${STATE_DIR}/github_key_request_qr.png"
         qr_payload | qrencode -s 7 -m 4 -o "${qr_png}"   # full quiet zone: scans more reliably
@@ -1569,7 +1574,8 @@ show_key_request() {
         if [[ -n "${SUPPORT_EMAIL}" ]]; then
             step3="Check that it goes to <b>$(esc "${SUPPORT_EMAIL}")</b> and tap <b>Send</b>"
         else
-            step3="In <b>To</b>, enter the <b>AgriPass support</b> address and tap <b>Send</b>"
+            step3="In <b>To</b>, replace <b>$(esc "${SUPPORT_PLACEHOLDER}")</b>
+      with the <b>AgriPass support</b> address and tap <b>Send</b>"
         fi
         top="$(header "Send this robot's keys to support")${NL2}  1.  Point your <b>phone camera</b> at the QR code below
   2.  Tap <b>Open in Mail</b> - subject and keys are already written
